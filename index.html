@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ministry Inventory</title>
+    <link rel="manifest" href="manifest.json">
+    <style>
+        body { font-family: sans-serif; margin: 0; padding: 20px; background-color: #f0f2f5; color: #333; }
+        h1, h2 { color: #1e3a8a; text-align: center; }
+        .container { max-width: 800px; margin: auto; }
+        form { background: #fff; padding: 25px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 25px; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; color: #1e3a8a; }
+        input[type="text"], input[type="number"], input[type="date"] { width: 100%; padding: 10px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 5px; }
+        button { background-color: #1e3a8a; color: white; padding: 12px 20px; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; font-weight: bold; width: 100%; }
+        button:hover { background-color: #152c67; }
+        #inventory-list { background: #fff; padding: 25px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .item-card { border: 1px solid #ddd; padding: 15px; margin-bottom: 15px; border-radius: 8px; }
+        .item-card strong { color: #1e3a8a; }
+        .item-card p { margin: 5px 0; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>Ministry Store Inventory</h1>
+
+        <form id="inventory-form">
+            <h2>Add New Item</h2>
+            <div class="form-group">
+                <label for="sn">S/N:</label>
+                <input type="number" id="sn" name="sn" required>
+            </div>
+            <div class="form-group">
+                <label for="name">Name of Item:</label>
+                <input type="text" id="name" name="name" required>
+            </div>
+            <div class="form-group">
+                <label for="codeNo">Code No.:</label>
+                <input type="text" id="codeNo" name="codeNo" required>
+            </div>
+            <div class="form-group">
+                <label for="quantity">Quantity:</label>
+                <input type="number" id="quantity" name="quantity">
+            </div>
+            <div class="form-group">
+                <label for="rate">Rate:</label>
+                <input type="number" id="rate" name="rate">
+            </div>
+            <div class="form-group">
+                <label for="amount">Amount:</label>
+                <input type="number" id="amount" name="amount">
+            </div>
+            <div class="form-group">
+                <label for="manufacturingDate">Manufacturing Date:</label>
+                <input type="date" id="manufacturingDate" name="manufacturingDate">
+            </div>
+            <div class="form-group">
+                <label for="expiryDate">Expiry Date:</label>
+                <input type="date" id="expiryDate" name="expiryDate">
+            </div>
+            <div class="form-group">
+                <label for="reorder">Reorder Level:</label>
+                <input type="number" id="reorder" name="reorder">
+            </div>
+            <div class="form-group">
+                <label for="remark">Remark:</label>
+                <input type="text" id="remark" name="remark">
+            </div>
+            <button type="submit">Add Item</button>
+        </form>
+
+        <h2>Current Inventory</h2>
+        <div id="inventory-list"></div>
+    </div>
+
+    <script>
+        let db;
+
+        // --- Database Setup ---
+        const request = indexedDB.open('MinistryStoreDB', 1);
+
+        request.onupgradeneeded = function(event) {
+            db = event.target.result;
+            const objectStore = db.createObjectStore('inventory', { keyPath: 'codeNo' });
+            objectStore.createIndex('name', 'name', { unique: false });
+        };
+
+        request.onsuccess = function(event) {
+            db = event.target.result;
+            displayInventory();
+        };
+
+        request.onerror = function(event) {
+            console.error('Database error:', event.target.errorCode);
+        };
+
+        // --- Event Listeners ---
+        document.getElementById('inventory-form').addEventListener('submit', function(event) {
+            event.preventDefault();
+            const formData = new FormData(event.target);
+            const newItem = Object.fromEntries(formData.entries());
+            
+            // Convert numbers and dates to their proper types
+            newItem.sn = parseInt(newItem.sn);
+            newItem.quantity = parseInt(newItem.quantity);
+            newItem.rate = parseFloat(newItem.rate);
+            newItem.amount = parseFloat(newItem.amount);
+            newItem.reorder = parseInt(newItem.reorder);
+
+            const transaction = db.transaction(['inventory'], 'readwrite');
+            const objectStore = transaction.objectStore('inventory');
+
+            const addRequest = objectStore.add(newItem);
+
+            addRequest.onsuccess = () => {
+                alert('Item added successfully!');
+                event.target.reset();
+                displayInventory();
+            };
+
+            addRequest.onerror = (e) => {
+                alert('Error: The Code No. already exists in the inventory.');
+                console.error(e);
+            };
+        });
+
+        // --- Function to Display Inventory ---
+        function displayInventory() {
+            const list = document.getElementById('inventory-list');
+            list.innerHTML = '';
+            const transaction = db.transaction(['inventory'], 'readonly');
+            const objectStore = transaction.objectStore('inventory');
+            const items = objectStore.getAll();
+
+            items.onsuccess = function() {
+                if (items.result.length === 0) {
+                    list.innerHTML = '<p>No items in inventory yet.</p>';
+                    return;
+                }
+                items.result.forEach(item => {
+                    const itemDiv = document.createElement('div');
+                    itemDiv.classList.add('item-card');
+                    itemDiv.innerHTML = `
+                        <p><strong>S/N:</strong> ${item.sn}</p>
+                        <p><strong>Name of Item:</strong> ${item.name}</p>
+                        <p><strong>Code No.:</strong> ${item.codeNo}</p>
+                        <p><strong>Quantity:</strong> ${item.quantity}</p>
+                        <p><strong>Rate:</strong> ${item.rate}</p>
+                        <p><strong>Amount:</strong> ${item.amount}</p>
+                        <p><strong>Manufacturing Date:</strong> ${item.manufacturingDate}</p>
+                        <p><strong>Expiry Date:</strong> ${item.expiryDate}</p>
+                        <p><strong>Reorder Level:</strong> ${item.reorder}</p>
+                        <p><strong>Remark:</strong> ${item.remark || 'N/A'}</p>
+                    `;
+                    list.appendChild(itemDiv);
+                });
+            };
+        }
+
+        // --- Register Service Worker ---
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('service-worker.js').then(
+                    registration => console.log('Service Worker registered!'),
+                    error => console.log('Service Worker registration failed:', error)
+                );
+            });
+        }
+    </script>
+</body>
+</html>
